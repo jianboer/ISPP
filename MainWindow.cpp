@@ -337,7 +337,15 @@ void MainWindow::createCategoryDraw(SARibbonCategory *page)
     act->setText("画线");
     pannel->addLargeAction(act);
     /* Your code here */
-
+    connect(act, &QAction::triggered, this, [=]() {
+        occWidget->stopActionHandler();
+        occWidget->detachManipulator();
+        DrawLineCommand* cmd = new DrawLineCommand(occWidget, this);
+        connect(cmd, &DrawCommand::setDrawInfo, this, [=](QString info, Handle(AIS_Shape) anAIS){
+            entityInfo->setText(info);
+            m_displayedShapes.append(anAIS);
+        });
+    });
 
     act = new QAction(this);
     act->setIcon(QIcon(":/icons/circle.png"));
@@ -347,7 +355,7 @@ void MainWindow::createCategoryDraw(SARibbonCategory *page)
     connect(act, &QAction::triggered, this, [=]() {
         occWidget->stopActionHandler();
         occWidget->detachManipulator();
-        DrawLineCommand* cmd = new DrawLineCommand(occWidget, this);
+        DrawCircCommand* cmd = new DrawCircCommand(occWidget, this);
         connect(cmd, &DrawCommand::setDrawInfo, this, [=](QString info, Handle(AIS_Shape) anAIS){
             entityInfo->setText(info);
             m_displayedShapes.append(anAIS);
