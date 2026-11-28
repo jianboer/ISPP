@@ -1,5 +1,6 @@
 #include "DesignCommand3D.h"
 #include "BasicModeling.hpp"
+#include <Standard_Failure.hxx>
 #include "AdvanceModeling.hpp"
 
 DesignCommand3D::DesignCommand3D(OccWidget *device, QObject *parent)
@@ -24,35 +25,36 @@ DesignCommand3D::DesignCommand3D(OccWidget *device, QObject *parent)
  * ***************************************************/
 void Project2FaceCommand::dealWithSelection()
 {
-    Handle(AIS_InteractiveContext) context = _device->GetContext();
+
+    const auto context = _device->GetContext();
     QVector<TopoDS_Shape> selected;
-    for(context->InitSelected();context->MoreSelected();context->NextSelected())
-    {
-        selected.append(context->SelectedShape());
+    for (context->InitSelected(); context->MoreSelected(); context->NextSelected()) {
+        if (context->HasSelectedShape()) {
+            const TopoDS_Shape shape = context->SelectedShape();
+            if (!shape.IsNull()) selected.append(shape);
+        }
     }
-
-    if(selected.size() != 2)
-        return;
-
-    TopoDS_Shape shape1 = selected[0];
-    TopoDS_Shape shape2 = selected[1];
-
-    QVector <gp_Pnt> points = BasicModeling::project2_face(shape1, shape2);
-
-    if(points.size() == 0) {
-        QString info = QString("无法投影，请重新选择图形\n");
-        emit setDesignInfo(info);
-        return;
+    if (selected.size() != 2) { emit setDesignInfo("请按住 Ctrl 选择一个点和一个目标形状。"); return; }
+    try {
+        const auto points = BasicModeling::project2_face(selected[0], selected[1]);
+        if (points.size() != 2) { emit setDesignInfo("无法投影，请重新选择图形"); return; }
+        QVector<Handle(AIS_Shape)> objects;
+        objects.append(ModelMaker::make_point(points[1]));
+        if (points[0].Distance(points[1]) > Precision::Confusion())
+            objects.append(ModelMaker::make_line(points[0], points[1]));
+        for (const auto& object : objects) object->SetColor(Quantity_NOC_YELLOW);
+        for (const auto& object : objects) {
+            context->Display(object, false);
+        }
+        context->UpdateCurrentViewer();
+        emit setDesignInfo(QString("原始点：%1\n投影点：%2\n投影距离：%3")
+            .arg(QString("(%1, %2, %3)").arg(points[0].X()).arg(points[0].Y()).arg(points[0].Z())).arg(QString("(%1, %2, %3)").arg(points[1].X()).arg(points[1].Y()).arg(points[1].Z()))
+            .arg(points[0].Distance(points[1])));
+        disconnect(_device, nullptr, this, nullptr);
+        deleteLater();
+    } catch (const Standard_Failure&) {
+        emit setDesignInfo("无法投影，请重新选择图形");
     }
-
-    Handle(AIS_Shape) lin = ModelMaker::make_line(points[0], points[1]);
-    context->Display(lin, true);
-    lin->SetColor(Quantity_NOC_YELLOW);
-
-    QString info = QString("点：(%1, %2，%3)\n投影点：(%4, %5, %6)\n投影距离：%7\n").arg(points[0].X()).arg(points[0].Y()).arg(points[0].Z()).arg(points[1].X()).arg(points[1].Y()).arg(points[1].Y()).arg(points[1].Distance(points[0]));
-    emit setDesignInfo(info);
-
-    this->deleteLater();
 }
 
 void TransformCommand::dealWithSelection()
@@ -92,14 +94,40 @@ void BoolDesignCommand::dealWithSelection()
     TopoDS_Shape shape1 = selected[0];
     TopoDS_Shape shape2 = selected[1];
 
-    Handle(AIS_Shape) Ais_BoolShape = AdvanceModeling::bool_operation(boolType, shape1, shape2);
+    Handle(AIS_Shape) Ais_BoolShape;
+    try {
+        Ais_BoolShape = AdvanceModeling::bool_operation(boolType, shape1, shape2);
+    } catch (const Standard_Failure&) {
+        emit setDesignInfo("布尔运算异常，原模型已保留。");
+        return;
+    }
 
     // gp_Trsf trsf;
     // trsf.SetTranslation({200,0,0});
     // Ais_BoolShape->SetLocalTransformation(trsf);//平移变换
-    context->EraseSelected(true);
+
+    // 失败时保留原模型，允许重新选择
+    if ( Ais_BoolShape.IsNull () || Ais_BoolShape -> Shape().IsNull() ) {
+        emit setDesignInfo ("布尔运算失败，请检查所选模型。") ;
+        return ;
+    }
+
+    // 空的公共部分可能是一个非空句柄，但其中没有任何顶点
+    TopExp_Explorer vertices ( Ais_BoolShape->Shape() , TopAbs_VERTEX ) ;
+    if ( !vertices.More() ) {
+        emit setDesignInfo ("布尔运算结果为空，原模型已保存。") ;
+        return ;
+    }
+
+    // 得到有效结果后，再隐藏原模型并显示新模型
+    context->EraseSelected(false) ;
+    context->ClearSelected(false);
     context->Display(Ais_BoolShape, true);
 
+
+    emit setDesignInfo ("布尔运算完成。") ;
+
+    disconnect(_device, nullptr, this, nullptr);
     this->deleteLater();
 }
 
@@ -113,22 +141,33 @@ void BoolDesignCommand::dealWithSelection()
 void ChamferCommand::dealWithSelection()
 {
     /* Your code here */
-    Handle(AIS_InteractiveContext) context = _device->GetContext();
+    const QString label = "倒角（第 3 条边，距离 4.0）";
+    const auto context = _device->GetContext();
     QVector<TopoDS_Shape> selected;
-    for(context->InitSelected();context->MoreSelected();context->NextSelected())
-    {
-        selected.append(context->SelectedShape());
+    for (context->InitSelected(); context->MoreSelected(); context->NextSelected()) {
+        if (context->HasSelectedShape()) {
+            const TopoDS_Shape shape = context->SelectedShape();
+            if (!shape.IsNull()) selected.append(shape);
+        }
     }
+    if (selected.size() != 1) { emit setDesignInfo("请选择一个有效形体。"); return; }
+    try {
+        Handle(AIS_Shape) result = AdvanceModeling::chamfer(selected[0]);
+        if (result.IsNull() || result->Shape().IsNull() ||
+            !TopExp_Explorer(result->Shape(), TopAbs_VERTEX).More()) {
+            emit setDesignInfo(label + "失败，原模型已保留。"); return;
+        }
+        // 运算成功后更新显示；变换命令保留原模型用于对比。
+        context->EraseSelected(false);
+        context->ClearSelected(false);
+        context->Display(result, true);
 
-    if(selected.size() != 1)
-        return;
-
-    TopoDS_Shape shape = selected[0];
-    Handle(AIS_Shape) Ais_ChamferShape = AdvanceModeling::chamfer(shape);
-    context->EraseSelected(true);
-    context->Display(Ais_ChamferShape, true);
-
-    this->deleteLater();
+        emit setDesignInfo(label + "完成。");
+        disconnect(_device, nullptr, this, nullptr);
+        deleteLater();
+    } catch (const Standard_Failure&) {
+        emit setDesignInfo(label + "失败，请检查形体和参数；原模型已保留。");
+    }
 }
 
 /*****************************************************x
@@ -141,22 +180,34 @@ void ChamferCommand::dealWithSelection()
 void FilletCommand::dealWithSelection()
 {
     /* Your code here */
-    Handle(AIS_InteractiveContext) context = _device->GetContext();
+    // 成功后再隐藏原模型，显示圆角结果。
+    const QString label = "圆角（第 3 条边，半径 4.0）";
+    const auto context = _device->GetContext();
     QVector<TopoDS_Shape> selected;
-    for(context->InitSelected();context->MoreSelected();context->NextSelected())
-    {
-        selected.append(context->SelectedShape());
+    for (context->InitSelected(); context->MoreSelected(); context->NextSelected()) {
+        if (context->HasSelectedShape()) {
+            const TopoDS_Shape shape = context->SelectedShape();
+            if (!shape.IsNull()) selected.append(shape);
+        }
     }
+    if (selected.size() != 1) { emit setDesignInfo("请选择一个有效形体。"); return; }
+    try {
+        Handle(AIS_Shape) result = AdvanceModeling::fillet(selected[0]);
+        if (result.IsNull() || result->Shape().IsNull() ||
+            !TopExp_Explorer(result->Shape(), TopAbs_VERTEX).More()) {
+            emit setDesignInfo(label + "失败，原模型已保留。"); return;
+        }
+        // 运算成功后更新显示；变换命令保留原模型用于对比。
+        context->EraseSelected(false);
+        context->ClearSelected(false);
+        context->Display(result, true);
 
-    if(selected.size() != 1)
-        return;
-
-    TopoDS_Shape shape = selected[0];
-    Handle(AIS_Shape) Ais_FilletShape = AdvanceModeling::fillet(shape);
-    context->EraseSelected(true);
-    context->Display(Ais_FilletShape, true);
-
-    this->deleteLater();
+        emit setDesignInfo(label + "完成。");
+        disconnect(_device, nullptr, this, nullptr);
+        deleteLater();
+    } catch (const Standard_Failure&) {
+        emit setDesignInfo(label + "失败，请检查形体和参数；原模型已保留。");
+    }
 }
 
 /*****************************************************x
@@ -169,21 +220,32 @@ void FilletCommand::dealWithSelection()
 void TranslateCommand::dealWithSelection()
 {
     /* Your code here */
-    Handle(AIS_InteractiveContext) context = _device->GetContext();
+    const QString label = "平移（5, 1, 6）";
+    const auto context = _device->GetContext();
     QVector<TopoDS_Shape> selected;
-    for(context->InitSelected();context->MoreSelected();context->NextSelected())
-    {
-        selected.append(context->SelectedShape());
+    for (context->InitSelected(); context->MoreSelected(); context->NextSelected()) {
+        if (context->HasSelectedShape()) {
+            const TopoDS_Shape shape = context->SelectedShape();
+            if (!shape.IsNull()) selected.append(shape);
+        }
     }
+    if (selected.size() != 1) { emit setDesignInfo("请选择一个有效形体。"); return; }
+    try {
+        Handle(AIS_Shape) result = AdvanceModeling::translate(selected[0]);
+        if (result.IsNull() || result->Shape().IsNull() ||
+            !TopExp_Explorer(result->Shape(), TopAbs_VERTEX).More()) {
+            emit setDesignInfo(label + "失败，原模型已保留。"); return;
+        }
+        // 运算成功后更新显示；变换命令保留原模型用于对比。
+        context->ClearSelected(false);
+        context->Display(result, true);
 
-    if(selected.size() != 1)
-        return;
-
-    TopoDS_Shape shape = selected[0];
-    Handle(AIS_Shape) Ais_TranslateShape = AdvanceModeling::translate(shape);
-    context->Display(Ais_TranslateShape, true);
-
-    this->deleteLater();
+        emit setDesignInfo(label + "完成。");
+        disconnect(_device, nullptr, this, nullptr);
+        deleteLater();
+    } catch (const Standard_Failure&) {
+        emit setDesignInfo(label + "失败，请检查形体和参数；原模型已保留。");
+    }
 }
 
 /*****************************************************x
@@ -196,21 +258,32 @@ void TranslateCommand::dealWithSelection()
 void RotateCommand::dealWithSelection()
 {
     /* Your code here */
-    Handle(AIS_InteractiveContext) context = _device->GetContext();
+    const QString label = "旋转（轴方向 5, 1, 6；45°）";
+    const auto context = _device->GetContext();
     QVector<TopoDS_Shape> selected;
-    for(context->InitSelected();context->MoreSelected();context->NextSelected())
-    {
-        selected.append(context->SelectedShape());
+    for (context->InitSelected(); context->MoreSelected(); context->NextSelected()) {
+        if (context->HasSelectedShape()) {
+            const TopoDS_Shape shape = context->SelectedShape();
+            if (!shape.IsNull()) selected.append(shape);
+        }
     }
+    if (selected.size() != 1) { emit setDesignInfo("请选择一个有效形体。"); return; }
+    try {
+        Handle(AIS_Shape) result = AdvanceModeling::rotate(selected[0]);
+        if (result.IsNull() || result->Shape().IsNull() ||
+            !TopExp_Explorer(result->Shape(), TopAbs_VERTEX).More()) {
+            emit setDesignInfo(label + "失败，原模型已保留。"); return;
+        }
+        // 运算成功后更新显示；变换命令保留原模型用于对比。
+        context->ClearSelected(false);
+        context->Display(result, true);
 
-    if(selected.size() != 1)
-        return;
-
-    TopoDS_Shape shape = selected[0];
-    Handle(AIS_Shape) Ais_TranslateShape = AdvanceModeling::rotate(shape);
-    context->Display(Ais_TranslateShape, true);
-
-    this->deleteLater();
+        emit setDesignInfo(label + "完成。");
+        disconnect(_device, nullptr, this, nullptr);
+        deleteLater();
+    } catch (const Standard_Failure&) {
+        emit setDesignInfo(label + "失败，请检查形体和参数；原模型已保留。");
+    }
 }
 
 /*****************************************************x
@@ -223,21 +296,32 @@ void RotateCommand::dealWithSelection()
 void ScaleCommand::dealWithSelection()
 {
     /* Your code here */
-    Handle(AIS_InteractiveContext) context = _device->GetContext();
+    const QString label = "缩放（中心 6, 1, 5；比例 1.2）";
+    const auto context = _device->GetContext();
     QVector<TopoDS_Shape> selected;
-    for(context->InitSelected();context->MoreSelected();context->NextSelected())
-    {
-        selected.append(context->SelectedShape());
+    for (context->InitSelected(); context->MoreSelected(); context->NextSelected()) {
+        if (context->HasSelectedShape()) {
+            const TopoDS_Shape shape = context->SelectedShape();
+            if (!shape.IsNull()) selected.append(shape);
+        }
     }
+    if (selected.size() != 1) { emit setDesignInfo("请选择一个有效形体。"); return; }
+    try {
+        Handle(AIS_Shape) result = AdvanceModeling::scale(selected[0]);
+        if (result.IsNull() || result->Shape().IsNull() ||
+            !TopExp_Explorer(result->Shape(), TopAbs_VERTEX).More()) {
+            emit setDesignInfo(label + "失败，原模型已保留。"); return;
+        }
+        // 运算成功后更新显示；变换命令保留原模型用于对比。
+        context->ClearSelected(false);
+        context->Display(result, true);
 
-    if(selected.size() != 1)
-        return;
-
-    TopoDS_Shape shape = selected[0];
-    Handle(AIS_Shape) Ais_ScaleShape = AdvanceModeling::scale(shape);
-    context->Display(Ais_ScaleShape, true);
-
-    this->deleteLater();
+        emit setDesignInfo(label + "完成。");
+        disconnect(_device, nullptr, this, nullptr);
+        deleteLater();
+    } catch (const Standard_Failure&) {
+        emit setDesignInfo(label + "失败，请检查形体和参数；原模型已保留。");
+    }
 }
 
 /*****************************************************x
@@ -250,21 +334,32 @@ void ScaleCommand::dealWithSelection()
 void MirrorCommand::dealWithSelection()
 {
     /* Your code here */
-    Handle(AIS_InteractiveContext) context = _device->GetContext();
+    const QString label = "轴镜像（方向 1, 5, 6）";
+    const auto context = _device->GetContext();
     QVector<TopoDS_Shape> selected;
-    for(context->InitSelected();context->MoreSelected();context->NextSelected())
-    {
-        selected.append(context->SelectedShape());
+    for (context->InitSelected(); context->MoreSelected(); context->NextSelected()) {
+        if (context->HasSelectedShape()) {
+            const TopoDS_Shape shape = context->SelectedShape();
+            if (!shape.IsNull()) selected.append(shape);
+        }
     }
+    if (selected.size() != 1) { emit setDesignInfo("请选择一个有效形体。"); return; }
+    try {
+        Handle(AIS_Shape) result = AdvanceModeling::mirror(selected[0]);
+        if (result.IsNull() || result->Shape().IsNull() ||
+            !TopExp_Explorer(result->Shape(), TopAbs_VERTEX).More()) {
+            emit setDesignInfo(label + "失败，原模型已保留。"); return;
+        }
+        // 运算成功后更新显示；变换命令保留原模型用于对比。
+        context->ClearSelected(false);
+        context->Display(result, true);
 
-    if(selected.size() != 1)
-        return;
-
-    TopoDS_Shape shape = selected[0];
-    Handle(AIS_Shape) Ais_MirrorShape = AdvanceModeling::mirror(shape);
-    context->Display(Ais_MirrorShape, true);
-
-    this->deleteLater();
+        emit setDesignInfo(label + "完成。");
+        disconnect(_device, nullptr, this, nullptr);
+        deleteLater();
+    } catch (const Standard_Failure&) {
+        emit setDesignInfo(label + "失败，请检查形体和参数；原模型已保留。");
+    }
 }
 
 /*****************************************************x
@@ -277,19 +372,30 @@ void MirrorCommand::dealWithSelection()
 void OffsetCommand::dealWithSelection()
 {
     /* Your code here */
-    Handle(AIS_InteractiveContext) context = _device->GetContext();
+    const QString label = "偏置（距离 16）";
+    const auto context = _device->GetContext();
     QVector<TopoDS_Shape> selected;
-    for(context->InitSelected();context->MoreSelected();context->NextSelected())
-    {
-        selected.append(context->SelectedShape());
+    for (context->InitSelected(); context->MoreSelected(); context->NextSelected()) {
+        if (context->HasSelectedShape()) {
+            const TopoDS_Shape shape = context->SelectedShape();
+            if (!shape.IsNull()) selected.append(shape);
+        }
     }
+    if (selected.size() != 1) { emit setDesignInfo("请选择一个有效形体。"); return; }
+    try {
+        Handle(AIS_Shape) result = AdvanceModeling::offset(selected[0]);
+        if (result.IsNull() || result->Shape().IsNull() ||
+            !TopExp_Explorer(result->Shape(), TopAbs_VERTEX).More()) {
+            emit setDesignInfo(label + "失败，原模型已保留。"); return;
+        }
+        // 运算成功后更新显示；变换命令保留原模型用于对比。
+        context->ClearSelected(false);
+        context->Display(result, true);
 
-    if(selected.size() != 1)
-        return;
-
-    TopoDS_Shape shape = selected[0];
-    Handle(AIS_Shape) Ais_OffsetShape = AdvanceModeling::offset(shape);
-    context->Display(Ais_OffsetShape, true);
-
-    this->deleteLater();
+        emit setDesignInfo(label + "完成。");
+        disconnect(_device, nullptr, this, nullptr);
+        deleteLater();
+    } catch (const Standard_Failure&) {
+        emit setDesignInfo(label + "失败，请检查形体和参数；原模型已保留。");
+    }
 }

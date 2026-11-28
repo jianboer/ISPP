@@ -10,6 +10,12 @@
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <AIS_InteractiveContext.hxx>
 #include <QVector>
+#include <BRep_Tool.hxx>
+#include <BRepClass_FaceClassifier.hxx>
+#include <BRepTools.hxx>
+#include <AIS_ListOfInteractive.hxx>
+#include <Precision.hxx>
+#include <limits>
 
 class BasicModeling
 {
@@ -25,9 +31,18 @@ public:
      * 依照步长依次获取曲线上的点并放入列表中。
      * ***************************************************/
     static QVector <gp_Pnt> disperse(TopoDS_Shape shape) {
-        QVector <gp_Pnt> points;
         /* Your code here */
+        if (shape.IsNull() || shape.ShapeType() != TopAbs_EDGE) return {};
+        Standard_Real first, last;
+        Handle(Geom_Curve) curve = BRep_Tool::Curve(TopoDS::Edge(shape), first, last);
+        if (curve.IsNull()) return {};
 
+        // 按学号末两位 16 等参数采样，包含两个端点。
+        QVector<gp_Pnt> points;
+        const int count = 16;
+        for (int i = 0; i < count; ++i) {
+            points.append(curve->Value(first + (last - first) * i / (count - 1)));
+        }
         return points;
     }
 
@@ -44,10 +59,28 @@ public:
      * 列表0和1位存放最大极值点，列表2和3位存放最小极值点。
      * ***************************************************/
     static QVector <gp_Pnt> get_extrema(TopoDS_Shape shape1, TopoDS_Shape shape2) {
-        QVector <gp_Pnt> points;
         /* Your code here */
+        if (shape1.IsNull() || shape2.IsNull() ||
+            shape1.ShapeType() != TopAbs_EDGE || shape2.ShapeType() != TopAbs_EDGE) return {};
+        Standard_Real first1, last1, first2, last2;
+        Handle(Geom_Curve) curve1 = BRep_Tool::Curve(TopoDS::Edge(shape1), first1, last1);
+        Handle(Geom_Curve) curve2 = BRep_Tool::Curve(TopoDS::Edge(shape2), first2, last2);
+        if (curve1.IsNull() || curve2.IsNull()) return {};
 
-        return points;
+        GeomAPI_ExtremaCurveCurve extrema(curve1, curve2, first1, last1, first2, last2);
+        if (extrema.NbExtrema() == 0) return {};
+        gp_Pnt max1, max2, min1, min2;
+        Standard_Real maximum = -1.0;
+        Standard_Real minimum = (std::numeric_limits<Standard_Real>::max)();
+        // 按原要求比较算法返回的所有极值点对，不将采样近似当作极值。
+        for (int i = 1; i <= extrema.NbExtrema(); ++i) {
+            gp_Pnt p1, p2;
+            extrema.Points(i, p1, p2);
+            const Standard_Real distance = p1.SquareDistance(p2);
+            if (distance > maximum) { maximum = distance; max1 = p1; max2 = p2; }
+            if (distance < minimum) { minimum = distance; min1 = p1; min2 = p2; }
+        }
+        return {max1, max2, min1, min2};
     }
 
     /*****************************************************x
@@ -63,10 +96,19 @@ public:
      *      若条件不满足不计算投影。
      * ***************************************************/
     static QVector <gp_Pnt> project2_curve(TopoDS_Shape shape1, TopoDS_Shape shape2) {
-        QVector <gp_Pnt> points;
         /* Your code here */
+        if (shape1.IsNull() || shape2.IsNull()) return {};
+        if (shape1.ShapeType() == TopAbs_EDGE && shape2.ShapeType() == TopAbs_VERTEX)
+            return project2_curve(shape2, shape1);
+        if (shape1.ShapeType() != TopAbs_VERTEX || shape2.ShapeType() != TopAbs_EDGE) return {};
 
-        return points;
+        const gp_Pnt point = BRep_Tool::Pnt(TopoDS::Vertex(shape1));
+        Standard_Real first, last;
+        Handle(Geom_Curve) curve = BRep_Tool::Curve(TopoDS::Edge(shape2), first, last);
+        if (curve.IsNull()) return {};
+        GeomAPI_ProjectPointOnCurve projection(point, curve, first, last);
+        if (projection.NbPoints() == 0) return {};
+        return {point, projection.NearestPoint()};
     }
 
     /*****************************************************x
@@ -82,10 +124,34 @@ public:
      *      若条件不满足不计算投影。
      * ***************************************************/
     static QVector <gp_Pnt> project2_face(TopoDS_Shape shape1, TopoDS_Shape shape2) {
-        QVector <gp_Pnt> points;
         /* Your code here */
+        if (shape1.IsNull() || shape2.IsNull()) return {};
+        if (shape1.ShapeType() == TopAbs_FACE && shape2.ShapeType() == TopAbs_VERTEX)
+            return project2_face(shape2, shape1);
+        if (shape1.ShapeType() != TopAbs_VERTEX || shape2.ShapeType() != TopAbs_FACE) return {};
 
-        return points;
+        const gp_Pnt point = BRep_Tool::Pnt(TopoDS::Vertex(shape1));
+        const TopoDS_Face face = TopoDS::Face(shape2);
+        Handle(Geom_Surface) surface = BRep_Tool::Surface(face);
+        if (surface.IsNull()) return {};
+        Standard_Real u1, u2, v1, v2;
+        BRepTools::UVBounds(face, u1, u2, v1, v2);
+        GeomAPI_ProjectPointOnSurf projection(point, surface, u1, u2, v1, v2);
+        Standard_Real nearest = (std::numeric_limits<Standard_Real>::max)();
+        gp_Pnt projected;
+        bool found = false;
+        // 排除落在裁剪面外或孔洞内的曲面投影。
+        for (int i = 1; i <= projection.NbPoints(); ++i) {
+            Standard_Real u, v;
+            projection.Parameters(i, u, v);
+            BRepClass_FaceClassifier classifier(face, gp_Pnt2d(u, v), Precision::Confusion());
+            if (classifier.State() != TopAbs_IN && classifier.State() != TopAbs_ON) continue;
+            const Standard_Real distance = point.SquareDistance(projection.Point(i));
+            if (distance < nearest) {
+                nearest = distance; projected = projection.Point(i); found = true;
+            }
+        }
+        return found ? QVector<gp_Pnt>{point, projected} : QVector<gp_Pnt>{};
     }
 
     /*****************************************************x
@@ -100,6 +166,19 @@ public:
      * ***************************************************/
     static void selection_activate(int selectionType, Handle(AIS_InteractiveContext) context) {
         /* Your code here */
+        if (context.IsNull() || selectionType < 0 || selectionType > 4) return;
+        const TopAbs_ShapeEnum types[] = {
+            TopAbs_SHAPE, TopAbs_VERTEX, TopAbs_EDGE, TopAbs_FACE, TopAbs_SOLID
+        };
+        context->Deactivate();
+        AIS_ListOfInteractive displayed;
+        context->DisplayedObjects(displayed);
+        const int mode = selectionType == 0 ? 0 : AIS_Shape::SelectionMode(types[selectionType]);
+        for (AIS_ListIteratorOfListOfInteractive it(displayed); it.More(); it.Next()) {
+            if (!Handle(AIS_Shape)::DownCast(it.Value()).IsNull())
+                context->Activate(it.Value(), mode);
+        }
+        context->UpdateCurrentViewer();
     }
 };
 

@@ -1,4 +1,4 @@
-﻿#include "MainWindow.h"
+#include "MainWindow.h"
 #include "AIS_Shape.hxx"
 #include "RobotLink.h"
 #include "SARibbonBar.h"
@@ -7,6 +7,8 @@
 #include "SARibbonMenu.h"
 #include "SARibbonApplicationButton.h"
 
+#include <BRepBuilderAPI_Transform.hxx>
+#include <Standard_Failure.hxx>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QColorDialog>
@@ -509,6 +511,13 @@ void MainWindow::createCategoryDesign(SARibbonCategory *page)
         DispersionCommand* cmd = new DispersionCommand(occWidget, this);
         connect(cmd, &DesignCommand::setDesignInfo, this, [=](QString info){
             entityInfo->setText(info);
+            AIS_ListOfInteractive objects;
+            occWidget->GetContext()->ObjectsInside(objects);
+            for (AIS_ListIteratorOfListOfInteractive it(objects); it.More(); it.Next()) {
+                Handle(AIS_Shape) shape = Handle(AIS_Shape)::DownCast(it.Value());
+                if (!shape.IsNull() && !m_displayedShapes.contains(shape))
+                    m_displayedShapes.append(shape);
+            }
         });
     });
 
@@ -523,6 +532,13 @@ void MainWindow::createCategoryDesign(SARibbonCategory *page)
         ExtremCommand* cmd = new ExtremCommand(occWidget, this);
         connect(cmd, &DesignCommand::setDesignInfo, this, [=](QString info){
             entityInfo->setText(info);
+            AIS_ListOfInteractive objects;
+            occWidget->GetContext()->ObjectsInside(objects);
+            for (AIS_ListIteratorOfListOfInteractive it(objects); it.More(); it.Next()) {
+                Handle(AIS_Shape) shape = Handle(AIS_Shape)::DownCast(it.Value());
+                if (!shape.IsNull() && !m_displayedShapes.contains(shape))
+                    m_displayedShapes.append(shape);
+            }
         });
     });
 
@@ -537,6 +553,13 @@ void MainWindow::createCategoryDesign(SARibbonCategory *page)
         Project2CurveCommand* cmd = new Project2CurveCommand(occWidget, this);
         connect(cmd, &DesignCommand::setDesignInfo, this, [=](QString info){
             entityInfo->setText(info);
+            AIS_ListOfInteractive objects;
+            occWidget->GetContext()->ObjectsInside(objects);
+            for (AIS_ListIteratorOfListOfInteractive it(objects); it.More(); it.Next()) {
+                Handle(AIS_Shape) shape = Handle(AIS_Shape)::DownCast(it.Value());
+                if (!shape.IsNull() && !m_displayedShapes.contains(shape))
+                    m_displayedShapes.append(shape);
+            }
         });
     });
 
@@ -554,6 +577,13 @@ void MainWindow::createCategoryDesign(SARibbonCategory *page)
         BoolDesignCommand* cmd = new BoolDesignCommand(1,occWidget, this);
         connect(cmd, &DesignCommand3D::setDesignInfo, this, [=](QString info){
             entityInfo->setText(info);
+            AIS_ListOfInteractive objects;
+            occWidget->GetContext()->ObjectsInside(objects);
+            for (AIS_ListIteratorOfListOfInteractive it(objects); it.More(); it.Next()) {
+                Handle(AIS_Shape) shape = Handle(AIS_Shape)::DownCast(it.Value());
+                if (!shape.IsNull() && !m_displayedShapes.contains(shape))
+                    m_displayedShapes.append(shape);
+            }
         });
     });
 
@@ -569,6 +599,13 @@ void MainWindow::createCategoryDesign(SARibbonCategory *page)
         BoolDesignCommand* cmd = new BoolDesignCommand(0,occWidget, this);
         connect(cmd, &DesignCommand3D::setDesignInfo, this, [=](QString info){
             entityInfo->setText(info);
+            AIS_ListOfInteractive objects;
+            occWidget->GetContext()->ObjectsInside(objects);
+            for (AIS_ListIteratorOfListOfInteractive it(objects); it.More(); it.Next()) {
+                Handle(AIS_Shape) shape = Handle(AIS_Shape)::DownCast(it.Value());
+                if (!shape.IsNull() && !m_displayedShapes.contains(shape))
+                    m_displayedShapes.append(shape);
+            }
         });
     });
 
@@ -584,6 +621,13 @@ void MainWindow::createCategoryDesign(SARibbonCategory *page)
         BoolDesignCommand* cmd = new BoolDesignCommand(2,occWidget, this);
         connect(cmd, &DesignCommand3D::setDesignInfo, this, [=](QString info){
             entityInfo->setText(info);
+            AIS_ListOfInteractive objects;
+            occWidget->GetContext()->ObjectsInside(objects);
+            for (AIS_ListIteratorOfListOfInteractive it(objects); it.More(); it.Next()) {
+                Handle(AIS_Shape) shape = Handle(AIS_Shape)::DownCast(it.Value());
+                if (!shape.IsNull() && !m_displayedShapes.contains(shape))
+                    m_displayedShapes.append(shape);
+            }
         });
     });
 
@@ -621,6 +665,13 @@ void MainWindow::createCategoryDesign(SARibbonCategory *page)
         Project2FaceCommand* cmd = new Project2FaceCommand(occWidget, this);
         connect(cmd, &DesignCommand3D::setDesignInfo, this, [=](QString info){
             entityInfo->setText(info);
+            AIS_ListOfInteractive objects;
+            occWidget->GetContext()->ObjectsInside(objects);
+            for (AIS_ListIteratorOfListOfInteractive it(objects); it.More(); it.Next()) {
+                Handle(AIS_Shape) shape = Handle(AIS_Shape)::DownCast(it.Value());
+                if (!shape.IsNull() && !m_displayedShapes.contains(shape))
+                    m_displayedShapes.append(shape);
+            }
         });
     });
 
@@ -636,6 +687,13 @@ void MainWindow::createCategoryDesign(SARibbonCategory *page)
         FilletCommand* cmd = new FilletCommand(occWidget, this);
         connect(cmd, &DesignCommand3D::setDesignInfo, this, [=](QString info){
             entityInfo->setText(info);
+            AIS_ListOfInteractive objects;
+            occWidget->GetContext()->ObjectsInside(objects);
+            for (AIS_ListIteratorOfListOfInteractive it(objects); it.More(); it.Next()) {
+                Handle(AIS_Shape) shape = Handle(AIS_Shape)::DownCast(it.Value());
+                if (!shape.IsNull() && !m_displayedShapes.contains(shape))
+                    m_displayedShapes.append(shape);
+            }
         });
     });
 
@@ -651,6 +709,13 @@ void MainWindow::createCategoryDesign(SARibbonCategory *page)
         ChamferCommand* cmd = new ChamferCommand(occWidget, this);
         connect(cmd, &DesignCommand3D::setDesignInfo, this, [=](QString info){
             entityInfo->setText(info);
+            AIS_ListOfInteractive objects;
+            occWidget->GetContext()->ObjectsInside(objects);
+            for (AIS_ListIteratorOfListOfInteractive it(objects); it.More(); it.Next()) {
+                Handle(AIS_Shape) shape = Handle(AIS_Shape)::DownCast(it.Value());
+                if (!shape.IsNull() && !m_displayedShapes.contains(shape))
+                    m_displayedShapes.append(shape);
+            }
         });
     });
 
@@ -668,6 +733,13 @@ void MainWindow::createCategoryDesign(SARibbonCategory *page)
         TranslateCommand* cmd = new TranslateCommand(occWidget, this);
         connect(cmd, &DesignCommand3D::setDesignInfo, this, [=](QString info){
             entityInfo->setText(info);
+            AIS_ListOfInteractive objects;
+            occWidget->GetContext()->ObjectsInside(objects);
+            for (AIS_ListIteratorOfListOfInteractive it(objects); it.More(); it.Next()) {
+                Handle(AIS_Shape) shape = Handle(AIS_Shape)::DownCast(it.Value());
+                if (!shape.IsNull() && !m_displayedShapes.contains(shape))
+                    m_displayedShapes.append(shape);
+            }
         });
     });
 
@@ -683,6 +755,13 @@ void MainWindow::createCategoryDesign(SARibbonCategory *page)
         RotateCommand* cmd = new RotateCommand(occWidget, this);
         connect(cmd, &DesignCommand3D::setDesignInfo, this, [=](QString info){
             entityInfo->setText(info);
+            AIS_ListOfInteractive objects;
+            occWidget->GetContext()->ObjectsInside(objects);
+            for (AIS_ListIteratorOfListOfInteractive it(objects); it.More(); it.Next()) {
+                Handle(AIS_Shape) shape = Handle(AIS_Shape)::DownCast(it.Value());
+                if (!shape.IsNull() && !m_displayedShapes.contains(shape))
+                    m_displayedShapes.append(shape);
+            }
         });
     });
 
@@ -698,6 +777,13 @@ void MainWindow::createCategoryDesign(SARibbonCategory *page)
         ScaleCommand* cmd = new ScaleCommand(occWidget, this);
         connect(cmd, &DesignCommand3D::setDesignInfo, this, [=](QString info){
             entityInfo->setText(info);
+            AIS_ListOfInteractive objects;
+            occWidget->GetContext()->ObjectsInside(objects);
+            for (AIS_ListIteratorOfListOfInteractive it(objects); it.More(); it.Next()) {
+                Handle(AIS_Shape) shape = Handle(AIS_Shape)::DownCast(it.Value());
+                if (!shape.IsNull() && !m_displayedShapes.contains(shape))
+                    m_displayedShapes.append(shape);
+            }
         });
     });
 
@@ -713,6 +799,13 @@ void MainWindow::createCategoryDesign(SARibbonCategory *page)
         MirrorCommand* cmd = new MirrorCommand(occWidget, this);
         connect(cmd, &DesignCommand3D::setDesignInfo, this, [=](QString info){
             entityInfo->setText(info);
+            AIS_ListOfInteractive objects;
+            occWidget->GetContext()->ObjectsInside(objects);
+            for (AIS_ListIteratorOfListOfInteractive it(objects); it.More(); it.Next()) {
+                Handle(AIS_Shape) shape = Handle(AIS_Shape)::DownCast(it.Value());
+                if (!shape.IsNull() && !m_displayedShapes.contains(shape))
+                    m_displayedShapes.append(shape);
+            }
         });
     });
 
@@ -728,6 +821,13 @@ void MainWindow::createCategoryDesign(SARibbonCategory *page)
         OffsetCommand* cmd = new OffsetCommand(occWidget, this);
         connect(cmd, &DesignCommand3D::setDesignInfo, this, [=](QString info){
             entityInfo->setText(info);
+            AIS_ListOfInteractive objects;
+            occWidget->GetContext()->ObjectsInside(objects);
+            for (AIS_ListIteratorOfListOfInteractive it(objects); it.More(); it.Next()) {
+                Handle(AIS_Shape) shape = Handle(AIS_Shape)::DownCast(it.Value());
+                if (!shape.IsNull() && !m_displayedShapes.contains(shape))
+                    m_displayedShapes.append(shape);
+            }
         });
     });
 }
@@ -835,11 +935,16 @@ void MainWindow::on_importModel()
 /* TODO: 导出模型 */
 void MainWindow::on_exportModel()
 {
-    if(m_displayedShapes.isEmpty())
-    {
-        QMessageBox::information(this,tr("提示"),tr("场景内容为空!"));
+    Handle(AIS_InteractiveContext) context = occWidget->GetContext();
+    if (context.IsNull()) return;
+    context->InitSelected();
+    if (context->NbSelected() != 1 || !context->HasSelectedShape()) {
+        QMessageBox::information(this, tr("提示"), tr("请选择一个需要导出的模型。"));
         return;
     }
+
+    Handle(AIS_Shape) aisShape = Handle(AIS_Shape)::DownCast(context->SelectedInteractive());
+    if (aisShape.IsNull() || aisShape->Shape().IsNull()) return;
 
     QString modelFileName = QFileDialog::getSaveFileName(this,tr("选择要保存的位置"),"","*.step *.STEP *.stp *.STP\n"
                                                                                 "*.iges *.IGES *.igs *.IGS\n"
@@ -847,38 +952,34 @@ void MainWindow::on_exportModel()
     if(modelFileName.isEmpty())
         return;
 
-    Handle(AIS_InteractiveContext) context = occWidget->GetContext();
-    if (context.IsNull())
-        return;
-
-    context->InitCurrent();
-    if (!context->MoreCurrent())
-        return;
-
-    Handle(AIS_InteractiveObject) aisObj = context->Current();
-    if (!aisObj->IsKind(STANDARD_TYPE(AIS_Shape)))
-        return;
-
-    Handle(AIS_Shape) aisShape = Handle(AIS_Shape)::DownCast(aisObj);
-    TopoDS_Shape shapeToExport = aisShape->Shape();
-
-    if (modelFileName.endsWith(".step", Qt::CaseInsensitive) ||
+    try {
+        TopoDS_Shape shapeToExport = aisShape->Shape();
+        if (aisShape->HasTransformation()) {
+            shapeToExport = BRepBuilderAPI_Transform(
+                shapeToExport, aisShape->Transformation(), true).Shape();
+        }
+        const QByteArray path = modelFileName.toUtf8();
+        bool written = false;
+        if (modelFileName.endsWith(".step", Qt::CaseInsensitive) ||
         modelFileName.endsWith(".stp", Qt::CaseInsensitive))
-    {
-        STEPControl_Writer stepWriter;
-        stepWriter.Transfer(shapeToExport, STEPControl_AsIs);
-        stepWriter.Write(modelFileName.toUtf8().constData());
-    }
-    else if (modelFileName.endsWith(".iges", Qt::CaseInsensitive) ||
+        {
+            STEPControl_Writer writer;
+            if (writer.Transfer(shapeToExport, STEPControl_AsIs) == IFSelect_RetDone)
+                written = writer.Write(path.constData()) == IFSelect_RetDone;
+        }
+        else if (modelFileName.endsWith(".iges", Qt::CaseInsensitive) ||
              modelFileName.endsWith(".igs", Qt::CaseInsensitive))
-    {
-        IGESControl_Writer igesWriter;
-        igesWriter.AddShape(shapeToExport);
-        igesWriter.Write(modelFileName.toUtf8().constData());
-    }
-    else if (modelFileName.endsWith(".brep", Qt::CaseInsensitive))
-    {
-        BRepTools::Write(shapeToExport, modelFileName.toUtf8().constData());
+        {
+            IGESControl_Writer writer;
+            if (writer.AddShape(shapeToExport)) written = writer.Write(path.constData());
+        }
+        else if (modelFileName.endsWith(".brep", Qt::CaseInsensitive)) {
+            written = BRepTools::Write(shapeToExport, path.constData());
+        }
+        if (!written)
+            QMessageBox::warning(this, tr("导出失败"), tr("请检查模型、文件扩展名和保存路径。"));
+    } catch (const Standard_Failure&) {
+        QMessageBox::warning(this, tr("导出失败"), tr("模型转换失败，请检查所选模型。"));
     }
 }
 
@@ -935,7 +1036,11 @@ void MainWindow::on_displayDelete()
 {
     /* Your code here */
     // Display All
-
+    const auto context = occWidget->GetContext();
+    for (const auto& shape : m_displayedShapes) {
+        if (!shape.IsNull()) context->Display(shape, false);
+    }
+    context->UpdateCurrentViewer();
 }
 
 /* TODO: 隐藏所选图形 */
@@ -943,7 +1048,7 @@ void MainWindow::on_deleteSelected()
 {
     /* Your code here */
     // Erase Selected
-
+    occWidget->GetContext()->EraseSelected(true);
 }
 
 /* TODO: 设置颜色 */

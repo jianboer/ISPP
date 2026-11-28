@@ -1,5 +1,6 @@
 #include "DesignCommand.h"
 #include "BasicModeling.hpp"
+#include <Standard_Failure.hxx>
 
 
 DesignCommand::DesignCommand(OccWidget *device, QObject *parent)
@@ -24,34 +25,37 @@ void DispersionCommand::dealWithSelection()
 {
     /* Your code here */
     // 获取AIS可交互环境
-    Handle(AIS_InteractiveContext) context = _device->GetContext();
     // 初始化已选形状列表
-    QVector<TopoDS_Shape> selected;
     // 获取已选择形状列表
-    for(context->InitSelected();context->MoreSelected();context->NextSelected())
-    {
-        selected.append(context->SelectedShape());
-    }
-
     // 已选择形状不唯一
-    if(selected.size() != 1)
-        return;
-
     // 获得已选形状
-    TopoDS_Shape shape = selected[0];
-
     // 调用BasicModeling中离散功能函数获得离散点列表
-    QVector <gp_Pnt> points = BasicModeling::disperse(shape);
     // 画出列表中的点
-    for(int i = 0; i < points.size(); i++) {
-        Handle(AIS_Shape) aisp = ModelMaker::make_point(points[i]);
-        context->Display(aisp, true);
-    }
     // 发送setDesignInfo信号，在侧边栏中显示将曲线离散成多少个点的信息
-    QString info = QString("已将曲线离散成%1个点\n").arg(points.size());
-    emit setDesignInfo(info);
+    const auto context = _device->GetContext();
+    QVector<TopoDS_Shape> selected;
+    for (context->InitSelected(); context->MoreSelected(); context->NextSelected()) {
+        if (context->HasSelectedShape()) {
+            const TopoDS_Shape shape = context->SelectedShape();
+            if (!shape.IsNull()) selected.append(shape);
+        }
+    }
+    if (selected.size() != 1) { emit setDesignInfo("请选择一条边。 "); return; }
+    try {
+        const auto points = BasicModeling::disperse(selected[0]);
+        if (points.isEmpty()) { emit setDesignInfo("请选择可离散的拓扑边。"); return; }
+        for (const auto& point : points) {
+            Handle(AIS_Shape) object = ModelMaker::make_point(point);
+            context->Display(object, false);
 
-    this->deleteLater();
+        }
+        context->UpdateCurrentViewer();
+        emit setDesignInfo(QString("已将曲线按参数均匀离散成 %1 个点。").arg(points.size()));
+        disconnect(_device, nullptr, this, nullptr);
+        deleteLater();
+    } catch (const Standard_Failure&) {
+        emit setDesignInfo("离散失败，请重新选择有效边。");
+    }
 }
 
 /*****************************************************x
@@ -67,44 +71,48 @@ void ExtremCommand::dealWithSelection()
 {
     /* Your code here */
     // 获取AIS可交互环境
-    Handle(AIS_InteractiveContext) context = _device->GetContext();
     // 初始化已选形状列表
-    QVector<TopoDS_Shape> selected;
     // 获取已选择形状列表
-    for(context->InitSelected();context->MoreSelected();context->NextSelected())
-    {
-        selected.append(context->SelectedShape());
-    }
-
     // 已选择形状不唯二
-    if(selected.size() != 2)
-        return;
-
     // 获得已选形状
-    TopoDS_Shape shape1 = selected[0];
-    TopoDS_Shape shape2 = selected[1];
-
     // 调用BasicModeling中求极值功能函数获得离散点列表
-    QVector <gp_Pnt> points = BasicModeling::get_extrema(shape1,shape2);
-
-    if(points.size() == 0) {
-        QString info = QString("无法找到极值点，请重新选择图形\n");
-        emit setDesignInfo(info);
-        return;
+    const auto context = _device->GetContext();
+    QVector<TopoDS_Shape> selected;
+    for (context->InitSelected(); context->MoreSelected(); context->NextSelected()) {
+        if (context->HasSelectedShape()) {
+            const TopoDS_Shape shape = context->SelectedShape();
+            if (!shape.IsNull()) selected.append(shape);
+        }
     }
-
-    Handle(AIS_Shape) maxlin = ModelMaker::make_line(points[0], points[1]);
-    maxlin->SetColor(Quantity_NOC_YELLOW);
-    context->Display(maxlin, true);
-    QString info = QString("最大距离：%1\n起点：(%2, %3, %4)，终点：(%5, %6, %7)\n").arg(points[1].Distance(points[0])).arg(points[0].X()).arg(points[0].Y()).arg(points[0].Z()).arg(points[1].X()).arg(points[1].Y()).arg(points[1].Z());
-
-    Handle(AIS_Shape) minlin = ModelMaker::make_line(points[2], points[3]);
-    minlin->SetColor(Quantity_NOC_GREEN);
-    context->Display(minlin, true);
-    info += QString("最小距离：%1\n起点：(%2, %3, %4)，终点：(%5, %6, %7)\n").arg(points[3].Distance(points[2])).arg(points[2].X()).arg(points[2].Y()).arg(points[2].Z()).arg(points[3].X()).arg(points[3].Y()).arg(points[3].Z());
-    emit setDesignInfo(info);
-
-    this->deleteLater();
+    if (selected.size() != 2) { emit setDesignInfo("请按住 Ctrl 选择两条边。"); return; }
+    try {
+        const auto points = BasicModeling::get_extrema(selected[0], selected[1]);
+        if (points.size() != 4) {
+            emit setDesignInfo("无法找到极值点，请重新选择图形"); return;
+        }
+        for (int i = 0; i < 4; i += 2) {
+            QVector<Handle(AIS_Shape)> objects;
+            objects.append(ModelMaker::make_point(points[i]));
+            objects.append(ModelMaker::make_point(points[i + 1]));
+            if (points[i].Distance(points[i + 1]) > Precision::Confusion())
+                objects.append(ModelMaker::make_line(points[i], points[i + 1]));
+            for (const auto& object : objects)
+                object->SetColor(i == 0 ? Quantity_NOC_YELLOW : Quantity_NOC_GREEN);
+            for (const auto& object : objects) {
+                context->Display(object, false);
+            }
+        }
+        context->UpdateCurrentViewer();
+        emit setDesignInfo(QString("最大极值距离：%1\n点对：%2 → %3\n最小极值距离：%4\n点对：%5 → %6")
+            .arg(points[0].Distance(points[1]))
+            .arg(QString("(%1, %2, %3)").arg(points[0].X()).arg(points[0].Y()).arg(points[0].Z())).arg(QString("(%1, %2, %3)").arg(points[1].X()).arg(points[1].Y()).arg(points[1].Z()))
+            .arg(points[2].Distance(points[3]))
+            .arg(QString("(%1, %2, %3)").arg(points[2].X()).arg(points[2].Y()).arg(points[2].Z())).arg(QString("(%1, %2, %3)").arg(points[3].X()).arg(points[3].Y()).arg(points[3].Z())));
+        disconnect(_device, nullptr, this, nullptr);
+        deleteLater();
+    } catch (const Standard_Failure&) {
+        emit setDesignInfo("无法找到极值点，请重新选择图形");
+    }
 }
 
 /*****************************************************x
@@ -118,37 +126,35 @@ void ExtremCommand::dealWithSelection()
 void Project2CurveCommand::dealWithSelection()
 {
     /* Your code here */
-    Handle(AIS_InteractiveContext) context = _device->GetContext();
+    const auto context = _device->GetContext();
     QVector<TopoDS_Shape> selected;
-    for(context->InitSelected();context->MoreSelected();context->NextSelected())
-    {
-        selected.append(context->SelectedShape());
+    for (context->InitSelected(); context->MoreSelected(); context->NextSelected()) {
+        if (context->HasSelectedShape()) {
+            const TopoDS_Shape shape = context->SelectedShape();
+            if (!shape.IsNull()) selected.append(shape);
+        }
     }
-
-    if(selected.size() != 2)
-        return;
-
-    TopoDS_Shape shape1 = selected[0];
-    TopoDS_Shape shape2 = selected[1];
-
-    QVector <gp_Pnt> points = BasicModeling::project2_curve(shape1, shape2);
-
-    if(points.size() == 0) {
-        QString info = QString("无法投影，请重新选择图形\n");
-        emit setDesignInfo(info);
-        return;
+    if (selected.size() != 2) { emit setDesignInfo("请按住 Ctrl 选择一个点和一个目标形状。"); return; }
+    try {
+        const auto points = BasicModeling::project2_curve(selected[0], selected[1]);
+        if (points.size() != 2) { emit setDesignInfo("无法投影，请重新选择图形"); return; }
+        QVector<Handle(AIS_Shape)> objects;
+        objects.append(ModelMaker::make_point(points[1]));
+        if (points[0].Distance(points[1]) > Precision::Confusion())
+            objects.append(ModelMaker::make_line(points[0], points[1]));
+        for (const auto& object : objects) object->SetColor(Quantity_NOC_YELLOW);
+        for (const auto& object : objects) {
+            context->Display(object, false);
+        }
+        context->UpdateCurrentViewer();
+        emit setDesignInfo(QString("原始点：%1\n投影点：%2\n投影距离：%3")
+            .arg(QString("(%1, %2, %3)").arg(points[0].X()).arg(points[0].Y()).arg(points[0].Z())).arg(QString("(%1, %2, %3)").arg(points[1].X()).arg(points[1].Y()).arg(points[1].Z()))
+            .arg(points[0].Distance(points[1])));
+        disconnect(_device, nullptr, this, nullptr);
+        deleteLater();
+    } catch (const Standard_Failure&) {
+        emit setDesignInfo("无法投影，请重新选择图形");
     }
-
-    Handle(AIS_Shape) point = ModelMaker::make_point(points[1]);
-    context->Display(point, true);
-    Handle(AIS_Shape) lin = ModelMaker::make_line(points[0], points[1]);
-    context->Display(lin, true);
-    lin->SetColor(Quantity_NOC_YELLOW);
-
-    QString info = QString("点：(%1, %2，%3)\n投影点：(%4, %5, %6)\n投影距离：%7\n").arg(points[0].X()).arg(points[0].Y()).arg(points[0].Z()).arg(points[1].X()).arg(points[1].Y()).arg(points[1].Y()).arg(points[1].Distance(points[0]));
-    emit setDesignInfo(info);
-
-    this->deleteLater();
 }
 
 void NotationCommand::dealWithSelection()

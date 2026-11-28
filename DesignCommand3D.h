@@ -17,6 +17,7 @@ private slots:
         dealWithSelection();
     }
     void onDeviceCancel() {
+        disconnect(_device, nullptr, this, nullptr);
         this->deleteLater();
     }
 
