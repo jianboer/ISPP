@@ -6,6 +6,8 @@
 #include <AIS_InteractiveContext.hxx>
 #include <V3d_View.hxx>
 #include <AIS_Manipulator.hxx>
+#include <AIS_Trihedron.hxx>
+#include <AIS_Line.hxx>
 
 class AIS_InteractiveContext;
 class V3d_View;
@@ -44,6 +46,7 @@ public:
     void detachManipulator();
 
     void on_changeView(bool is3D);
+    void setWorldAxesVisible(bool visible);
 
     void stopActionHandler() {
         emit endAction();
@@ -64,6 +67,8 @@ private:
     Handle(V3d_View) myView;
 
     Handle(AIS_Manipulator) myManipulator;
+    Handle(AIS_Trihedron) myWorldAxes;
+    Handle(AIS_Line) myWorldAxisLines[3];
 
     bool view3D;
     QPoint myPanStartPoint;
@@ -75,6 +80,7 @@ signals:
     void selectShapeChanged();
     void clearTreeItemSelectedShape();
     void endAction();
+    void sceneEdited();
 };
 
 #endif // OCCWIDGET_H

@@ -3,6 +3,9 @@
 #include "SARibbonMainWindow.h"
 #include <QTextEdit>
 #include <QActionGroup>
+#include <QVector>
+#include <QStringList>
+#include <gp_Trsf.hxx>
 
 #include <STEPCAFControl_Reader.hxx>
 #include <STEPControl_Writer.hxx>
@@ -42,6 +45,26 @@ private:
     void createCategoryView(SARibbonCategory *page);
     void createCategoryHelp(SARibbonCategory *page);
     void creatOperationDock(Robot* myRobot);
+    bool inputParameters(const QString& title, const QStringList& labels,
+                         QVector<double>& values, const QVector<int>& positive = {});
+    void createNumericShape(int type);
+    void applyNumericDesign(int type);
+    void createNumericCurve(int type);
+    void recordHistory();
+    void restoreHistory(int index);
+    void updateHistoryActions();
+
+    struct ShapeState {
+        Handle(AIS_Shape) object;
+        TopoDS_Shape shape;
+        gp_Trsf transform;
+        bool visible;
+    };
+    QVector<QVector<ShapeState>> m_history;
+    int m_historyIndex = -1;
+    bool m_restoringHistory = false;
+    QAction* m_undoAction = nullptr;
+    QAction* m_redoAction = nullptr;
 
 private slots:
     // 导入

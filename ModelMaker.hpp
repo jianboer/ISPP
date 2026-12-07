@@ -212,6 +212,18 @@ public:
         return anAisCylinder;
     }
 
+    // 数值建模入口，半径、高度和轴向独立于学号规则。
+    static Handle(AIS_Shape) make_cylinder(
+        gp_Pnt center, Standard_Real radius, Standard_Real height, gp_Dir direction)
+    {
+        const gp_Ax2 axis(center, direction);
+        const TopoDS_Shape shape =
+            BRepPrimAPI_MakeCylinder(axis, radius, height).Shape();
+        Handle(AIS_Shape) cylinder = new AIS_Shape(shape);
+        cylinder->SetColor(Quantity_Color(0.6, 0.1, 0.5, Quantity_TOC_RGB));
+        return cylinder;
+    }
+
     /*****************************************************
      * static Handle(AIS_Shape) make_cone(gp_Pnt p, Standard_Real R)
      * 输入：圆锥体地面中心点 p
@@ -279,6 +291,42 @@ public:
         anAisTorus->SetColor(Quantity_Color(0.5, 0.1, 0.6, Quantity_TOC_RGB));
 
         return anAisTorus;
+    }
+    static Handle(AIS_Shape) make_cone(gp_Pnt center, Standard_Real bottomRadius,
+        Standard_Real topRadius, Standard_Real height, gp_Dir direction)
+    {
+        const gp_Ax2 axis(center, direction);
+        Handle(AIS_Shape) result = new AIS_Shape(
+            BRepPrimAPI_MakeCone(axis, bottomRadius, topRadius, height).Shape());
+        result->SetColor(Quantity_Color(0.6, 0.5, 0.1, Quantity_TOC_RGB));
+        return result;
+    }
+
+    static Handle(AIS_Shape) make_torus(gp_Pnt center, Standard_Real majorRadius,
+        Standard_Real minorRadius, gp_Dir direction)
+    {
+        Handle(AIS_Shape) result = new AIS_Shape(
+            BRepPrimAPI_MakeTorus(gp_Ax2(center, direction), majorRadius, minorRadius).Shape());
+        result->SetColor(Quantity_Color(0.5, 0.1, 0.6, Quantity_TOC_RGB));
+        return result;
+    }
+
+    static Handle(AIS_Shape) make_circle(gp_Pnt center, Standard_Real radius, gp_Dir normal)
+    {
+        Handle(AIS_Shape) result = new AIS_Shape(
+            BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(center, normal), radius)).Shape());
+        result->SetColor(Quantity_Color(0.1, 0.1, 0.1, Quantity_TOC_RGB));
+        return result;
+    }
+
+    static Handle(AIS_Shape) make_elips(gp_Pnt center, Standard_Real majorRadius,
+        Standard_Real minorRadius, gp_Dir normal, gp_Dir majorDirection)
+    {
+        const gp_Ax2 axis(center, normal, majorDirection);
+        Handle(AIS_Shape) result = new AIS_Shape(
+            BRepBuilderAPI_MakeEdge(gp_Elips(axis, majorRadius, minorRadius)).Shape());
+        result->SetColor(Quantity_Color(0.6, 0.6, 0.6, Quantity_TOC_RGB));
+        return result;
     }
 };
 

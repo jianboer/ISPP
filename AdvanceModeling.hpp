@@ -22,6 +22,7 @@
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 #include <cmath>
+#include <BRepCheck_Analyzer.hxx>
 
 
 class AdvanceModeling
@@ -108,6 +109,23 @@ public:
         return new AIS_Shape(operation.Shape());
     }
 
+    // 对指定拓扑边生成两侧距离相同的倒角。
+    static Handle(AIS_Shape) chamfer(
+        TopoDS_Shape shape, TopoDS_Edge edge, Standard_Real distance)
+    {
+        if (shape.IsNull() || edge.IsNull() || distance <= Precision::Confusion()) return {};
+        TopTools_IndexedMapOfShape edges;
+        TopExp::MapShapes(shape, TopAbs_EDGE, edges);
+        if (!edges.Contains(edge)) return {};
+
+        BRepFilletAPI_MakeChamfer operation(shape);
+        operation.Add(distance, edge);
+        operation.Build();
+        if (!operation.IsDone() || operation.Shape().IsNull()) return {};
+        if (!BRepCheck_Analyzer(operation.Shape()).IsValid()) return {};
+        return new AIS_Shape(operation.Shape());
+    }
+
     /*****************************************************
      * static Handle(AIS_Shape) fillet(TopoDS_Shape shape)
      * 输入：TopoDS_Shape shape 拓扑体
@@ -151,6 +169,23 @@ public:
         anAisFilletShape = new AIS_Shape(result) ;
 
         return anAisFilletShape;
+    }
+
+    // 对指定拓扑边按给定半径生成圆角。
+    static Handle(AIS_Shape) fillet(
+        TopoDS_Shape shape, TopoDS_Edge edge, Standard_Real radius)
+    {
+        if (shape.IsNull() || edge.IsNull() || radius <= Precision::Confusion()) return {};
+        TopTools_IndexedMapOfShape edges;
+        TopExp::MapShapes(shape, TopAbs_EDGE, edges);
+        if (!edges.Contains(edge)) return {};
+
+        BRepFilletAPI_MakeFillet operation(shape);
+        operation.Add(radius, edge);
+        operation.Build();
+        if (!operation.IsDone() || operation.Shape().IsNull()) return {};
+        if (!BRepCheck_Analyzer(operation.Shape()).IsValid()) return {};
+        return new AIS_Shape(operation.Shape());
     }
 
     /*****************************************************

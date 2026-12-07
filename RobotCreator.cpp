@@ -2,6 +2,7 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -67,14 +68,16 @@ void RobotCreator::LoadJson(const QString &fileName)
                 RobotLink *aLink = new RobotLink;
 
                 qInfo()<<"Path:"<<path["Path"].toString();
-                QFileInfo aInfo(path["Path"].toString());
+                const QString modelPath = QFileInfo(fileName).absoluteDir()
+                    .absoluteFilePath(QDir::fromNativeSeparators(path["Path"].toString()));
+                QFileInfo aInfo(modelPath);
 
                 if(aInfo.isFile()) {
                     if(aInfo.suffix().toLower() == "step" || aInfo.suffix().toLower() == "stp") {
-                        aLink->RShape = importSTEP(path["Path"].toString());
+                        aLink->RShape = importSTEP(modelPath);
                     }
                     else if(aInfo.suffix().toLower() == "iges" || aInfo.suffix().toLower() == "igs") {
-                        aLink->RShape = importIGES(path["Path"].toString());
+                        aLink->RShape = importIGES(modelPath);
                     }
                     else {
                         qCritical()<< QObject::tr("The format of robot shape file is unsupported!");

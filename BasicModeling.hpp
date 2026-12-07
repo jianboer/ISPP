@@ -180,6 +180,20 @@ public:
         }
         context->UpdateCurrentViewer();
     }
+    static QVector<gp_Pnt> disperse(TopoDS_Shape shape, int count)
+    {
+        if (shape.IsNull() || shape.ShapeType() != TopAbs_EDGE || count < 2) return {};
+        Standard_Real first, last;
+        Handle(Geom_Curve) curve = BRep_Tool::Curve(TopoDS::Edge(shape), first, last);
+        if (curve.IsNull()) return {};
+        QVector<gp_Pnt> points;
+        // 闭合曲线不重复采样末端，保证指定数量的点分布在整条曲线上。
+        const bool closed = curve->Value(first).Distance(curve->Value(last)) <= Precision::Confusion();
+        const int intervals = closed ? count : count - 1;
+        for (int i = 0; i < count; ++i)
+            points.append(curve->Value(first + (last - first) * i / intervals));
+        return points;
+    }
 };
 
 #endif // BASICMODELING_H

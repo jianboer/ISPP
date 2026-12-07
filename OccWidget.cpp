@@ -13,6 +13,10 @@
 
 #include <ProjLib.hxx>
 #include <ElSLib.hxx>
+#include <Geom_Axis2Placement.hxx>
+#include <Graphic3d_ZLayerId.hxx>
+#include <gp_Ax2.hxx>
+#include <Geom_Line.hxx>
 
 #include "AIS_DraftShape.hxx"
 
@@ -56,6 +60,31 @@ OccWidget::OccWidget(QWidget *parent) :QWidget(parent)
     myContext = new AIS_InteractiveContext(aViewer);
     myContext->SetDisplayMode(AIS_Shaded, Standard_True);
 
+    myWorldAxes = new AIS_Trihedron(new Geom_Axis2Placement(
+        gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0))));
+    myWorldAxes->SetSize(100.0);
+    myWorldAxes->SetDatumPartColor(Prs3d_DP_XAxis, Quantity_NOC_RED);
+    myWorldAxes->SetDatumPartColor(Prs3d_DP_XArrow, Quantity_NOC_RED);
+    myWorldAxes->SetDatumPartColor(Prs3d_DP_YAxis, Quantity_NOC_GREEN);
+    myWorldAxes->SetDatumPartColor(Prs3d_DP_YArrow, Quantity_NOC_GREEN);
+    myWorldAxes->SetDatumPartColor(Prs3d_DP_ZAxis, Quantity_NOC_BLUE);
+    myWorldAxes->SetDatumPartColor(Prs3d_DP_ZArrow, Quantity_NOC_BLUE);
+    myWorldAxes->SetTextColor(Quantity_NOC_WHITE);
+    myWorldAxes->SetInfiniteState(true);
+    myWorldAxes->SetZLayer(Graphic3d_ZLayerId_Topmost);
+    myContext->Display(myWorldAxes, 0, -1, false);
+
+    const gp_Dir directions[] = {gp_Dir(1, 0, 0), gp_Dir(0, 1, 0), gp_Dir(0, 0, 1)};
+    const Quantity_NameOfColor colors[] = {Quantity_NOC_RED, Quantity_NOC_GREEN, Quantity_NOC_BLUE};
+    for (int i = 0; i < 3; ++i) {
+        myWorldAxisLines[i] = new AIS_Line(new Geom_Line(gp_Pnt(0, 0, 0), directions[i]));
+        myWorldAxisLines[i]->SetColor(colors[i]);
+        myWorldAxisLines[i]->SetWidth(1.0);
+        myWorldAxisLines[i]->SetInfiniteState(true);
+        myWorldAxisLines[i]->SetZLayer(Graphic3d_ZLayerId_Topmost);
+        myContext->Display(myWorldAxisLines[i], 0, -1, false);
+    }
+
     myContext->HighlightStyle()->SetColor(Quantity_NOC_CYAN1);
     myContext->SelectionStyle()->SetColor(Quantity_NOC_CYAN1);
     myContext->HighlightStyle(Prs3d_TypeOfHighlight_LocalDynamic)->SetColor(Quantity_NOC_CYAN1);
@@ -94,6 +123,17 @@ OccWidget::~OccWidget()
     if(view3D) {
         myManipulator.Nullify();
     }
+}
+
+void OccWidget::setWorldAxesVisible(bool visible)
+{
+    if (visible) myContext->Display(myWorldAxes, 0, -1, false);
+    else myContext->Erase(myWorldAxes, false);
+    for (const auto& axis : myWorldAxisLines) {
+        if (visible) myContext->Display(axis, 0, -1, false);
+        else myContext->Erase(axis, false);
+    }
+    myContext->UpdateCurrentViewer();
 }
 
 void OccWidget::on_changeView(bool is3D)
@@ -211,8 +251,10 @@ void OccWidget::mouseReleaseEvent(QMouseEvent *event)
     if(event->button()==Qt::LeftButton)
     {
         if(view3D) {
-            if(myManipulator->IsAttached())
+            if(myManipulator->IsAttached()) {
                 myManipulator->StopTransform();
+                emit sceneEdited();
+            }
         }
 
         AIS_StatusOfPick t_pick_status = AIS_SOP_NothingSelected;

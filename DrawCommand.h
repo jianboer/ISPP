@@ -35,6 +35,7 @@ private slots:
 
     // 取消画图
     void onDeviceCancel() {
+        disconnect(_device, nullptr, this, nullptr);
         this->deleteLater();
     }
 
